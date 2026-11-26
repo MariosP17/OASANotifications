@@ -11,22 +11,49 @@ from dateutil.relativedelta import relativedelta
 from dotenv import load_dotenv
 
 from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 
 load_dotenv()
+USERS_SETTINGS = "user_settings.json"
 
-MUTE_TOPIC = os.getenv("MUTE_TOPIC")
-WORK_CALENDAR_ID = os.getenv("WORK_CALENDAR_ID")
-HOLIDAYS_CALENDAR_ID = os.getenv("HOLIDAYS_CALENDAR_ID")
-USERS_SETTINGS = os.getenv("usersettings_file_path")
-STOP_NAMES = os.getenv("stopsnames_file_path")
-ROUTE_NAMES = os.getenv("routenames_file_path")
+def getMuteTopic():
+    try:
+        with open(USERS_SETTINGS, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+            mute_topic = data.get("mute_topic", None)
+            if mute_topic:
+                return mute_topic
+            else:
+                print("Mute topic not found in user settings.")
+                return None
+    except Exception as exc:
+        print(f"Error reading mute topic from user settings: {exc}")
+        return None
+    
+def getCalendarSettings():
+    try:
+        with open(USERS_SETTINGS, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+            calendar_settings = data.get("calendar", {})
+            work_calendar_id = calendar_settings.get("work", None)
+            holidays_calendar_id = calendar_settings.get("holidays", None)
+            scope = calendar_settings.get("scope", None)
+            if not work_calendar_id or not holidays_calendar_id or not scope:
+                print("Calendar settings are incomplete in user settings.")
+            return work_calendar_id, holidays_calendar_id, scope
+    except Exception as exc:
+        print(f"Error reading calendar settings from user settings: {exc}")
+        return None, None, None
+
+MUTE_TOPIC = getMuteTopic() or "oasa-notifications"
+WORK_CALENDAR_ID, HOLIDAYS_CALENDAR_ID, GOOGLE_CALENDAR_SCOPE = getCalendarSettings()
+STOP_NAMES = "stops_names.json"
+ROUTE_NAMES = "routes_names.json"
 TIMEOUT = (60, 15)  # (connect timeout, read timeout) in seconds
 
 # Google Calendar read-only scope
-SCOPES = [os.getenv("GOOGLE_CALENDAR_SCOPE")]
+SCOPES = [GOOGLE_CALENDAR_SCOPE] if GOOGLE_CALENDAR_SCOPE else ["https://www.googleapis.com/auth/calendar.readonly"]
 
 is_muted = False
 mute_until = None
@@ -328,17 +355,17 @@ def getStopNameFromCode(stop_codes,stops_names):
 def is_remote_or_holiday_today():
     """Return True if user's primary Google Calendar has an event with 'Remote' in the summary for today.
 
-    This function uses `credentials.json` (OAuth client) and stores/uses `token.json` for cached credentials.
+    This function stores/uses `token.json` for cached credentials.
     If Google API libraries or credentials are not available it will return False.
     """
 
     token_path = 'token.json'
-    creds_path = 'credentials.json'
     creds = None
     try:
         if os.path.exists(token_path):
             creds = Credentials.from_authorized_user_file(token_path, SCOPES)
-    except Exception:
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"Error loading Google Calendar token ({type(exc).__name__}); cannot check Google Calendar.")
         creds = None
 
     try:
@@ -346,13 +373,8 @@ def is_remote_or_holiday_today():
             if creds and creds.expired and creds.refresh_token:
                 creds.refresh(Request())
             else:
-                if not os.path.exists(creds_path):
-                    print('credentials.json not found; cannot check Google Calendar.')
-                    return False
-                flow = InstalledAppFlow.from_client_secrets_file(creds_path, SCOPES)
-                creds = flow.run_local_server(port=0)
-                with open(token_path, 'w') as token:
-                    token.write(creds.to_json())
+                print('No valid Google Calendar token found; cannot check Google Calendar.')
+                return False
      
         service = build('calendar', 'v3', credentials=creds)
         now = datetime.now().astimezone()
