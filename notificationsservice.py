@@ -353,11 +353,15 @@ def getStopNameFromCode(stop_codes,stops_names):
 
 
 def is_remote_or_holiday_today():
-    """Return True if user's primary Google Calendar has an event with 'Remote' in the summary for today.
+    """Return True if a configured Google Calendar has a relevant event today.
 
     This function stores/uses `token.json` for cached credentials.
     If Google API libraries or credentials are not available it will return False.
     """
+
+    if not WORK_CALENDAR_ID and not HOLIDAYS_CALENDAR_ID:
+        print("No Google Calendars configured; skipping calendar check.")
+        return False
 
     token_path = 'token.json'
     creds = None
@@ -380,23 +384,25 @@ def is_remote_or_holiday_today():
         now = datetime.now().astimezone()
         start = datetime(now.year, now.month, now.day, tzinfo=ZoneInfo("Europe/Athens")).isoformat()
         end = datetime(now.year, now.month, now.day, hour=23, minute=59, second=59, tzinfo=ZoneInfo("Europe/Athens")).isoformat()
-        events_result = {'items': []}
-        holidays_result = {'items': []}
-        try:
-            events_result = service.events().list(
-                calendarId=WORK_CALENDAR_ID, timeMin=start, timeMax=end,
-                singleEvents=True, orderBy='startTime'
-            ).execute()
-        except Exception as exc:
-            print(f"Error fetching calendar events for Work Calendar: {exc}")
-        try:
-            holidays_result = service.events().list(
-                calendarId=HOLIDAYS_CALENDAR_ID, timeMin=start, timeMax=end,
-                singleEvents=True, orderBy='startTime'
-            ).execute()
-        except Exception as exc:
-            print(f"Error fetching calendar events for Holidays Calendar: {exc}")
-        items = events_result.get('items', []) + holidays_result.get('items', [])
+        items = []
+        if WORK_CALENDAR_ID:
+            try:
+                events_result = service.events().list(
+                    calendarId=WORK_CALENDAR_ID, timeMin=start, timeMax=end,
+                    singleEvents=True, orderBy='startTime'
+                ).execute()
+                items.extend(events_result.get('items', []))
+            except Exception as exc:
+                print(f"Error fetching calendar events for Work Calendar: {exc}")
+        if HOLIDAYS_CALENDAR_ID:
+            try:
+                holidays_result = service.events().list(
+                    calendarId=HOLIDAYS_CALENDAR_ID, timeMin=start, timeMax=end,
+                    singleEvents=True, orderBy='startTime'
+                ).execute()
+                items.extend(holidays_result.get('items', []))
+            except Exception as exc:
+                print(f"Error fetching calendar events for Holidays Calendar: {exc}")
         for ev in items:
             summary = ev.get('summary', '')
             description = ev.get('description', '')
