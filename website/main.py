@@ -32,7 +32,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 GOOGLE_CREDENTIALS_FILE = PROJECT_ROOT / "credentials.json"
 GOOGLE_TOKEN_FILE = PROJECT_ROOT / "token.json"
 GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI")
-OASA_ROOT_PATH = os.getenv("OASA_ROOT_PATH", "/oasa").rstrip("/")
+OASA_ROOT_PATH = os.getenv("OASA_ROOT_PATH", "").rstrip("/")
 app = FastAPI(root_path=OASA_ROOT_PATH)
 templates = Jinja2Templates(directory="templates")
 
