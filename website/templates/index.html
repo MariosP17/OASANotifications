@@ -80,13 +80,16 @@
   <!-- Google Calendar -->
   <article>
     <header>Google Calendar checks</header>
-    <p>Authenticate with Google to allow scheduled checks to read your calendars.</p>
     {% if google_authenticated %}
     <p role="status">✓ Already authenticated with Google.</p>
+    <a href="api/calendar/auth" role="button">Reauthenticate with Google</a>
+    {% else %}
+    <p>Authenticate to allow scheduled checks to read your calendars.</p>
+    <a href="api/calendar/auth" role="button">Authenticate with Google</a>
     {% endif %}
-    <a href="api/calendar/auth" role="button">Authenticate or reauthenticate with Google</a>
+    {% if google_authenticated %}
     <form hx-post="api/calendar/settings/save" hx-target="#calendar-settings-status">
-      <label>
+      <label style="margin-top: 10px;">
         Work calendar ID
         <input type="text" name="work_calendar_id" value="{{ calendar_settings.get('work', '') }}" required>
       </label>
@@ -97,6 +100,7 @@
       <button type="submit">Save calendar IDs</button>
       <span id="calendar-settings-status" role="status"></span>
     </form>
+    {% endif %}
     <span id="calendar-auth-status" role="status" aria-live="polite"></span>
   </article>
 

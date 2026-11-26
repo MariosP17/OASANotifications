@@ -15,7 +15,6 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from crontab import CronTab
-from dotenv import load_dotenv
 from google_auth_oauthlib.flow import Flow
 from oauthlib.oauth2.rfc6749.errors import OAuth2Error
 from requests.exceptions import RequestException
@@ -27,12 +26,21 @@ logger = logging.getLogger(__name__)
 
 SERVICE_NAME = "oasa-notifications.service"
 CONFIG_FILE = Path("../user_settings.json")
+
+def load_settings():
+    if not CONFIG_FILE.exists():
+        return {"times": [], "tracked_routes_codes": {}}
+
+    try:
+        return json.loads(CONFIG_FILE.read_text())
+    except json.JSONDecodeError:
+        return {"times": [], "tracked_routes_codes": {}}
+    
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(PROJECT_ROOT / ".env")
 GOOGLE_CREDENTIALS_FILE = PROJECT_ROOT / "credentials.json"
 GOOGLE_TOKEN_FILE = PROJECT_ROOT / "token.json"
-GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI")
-OASA_ROOT_PATH = os.getenv("OASA_ROOT_PATH", "").rstrip("/")
+GOOGLE_OAUTH_REDIRECT_URI = load_settings().get("calendar", {}).get("google_oauth_redirect_uri") if isinstance(load_settings().get("calendar", {}), dict) else None
+OASA_ROOT_PATH = load_settings().get("root_path", "")
 app = FastAPI(root_path=OASA_ROOT_PATH)
 templates = Jinja2Templates(directory="templates")
 
@@ -51,15 +59,6 @@ day_map = {
     }
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
-
-def load_settings():
-    if not CONFIG_FILE.exists():
-        return {"times": [], "tracked_routes_codes": {}}
-
-    try:
-        return json.loads(CONFIG_FILE.read_text())
-    except json.JSONDecodeError:
-        return {"times": [], "tracked_routes_codes": {}}
 
 
 def get_service_status():
