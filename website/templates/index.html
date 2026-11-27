@@ -76,12 +76,25 @@
       <span id="mute-topic-status" role="status"></span>
     </form>
   </article>
+ <!-- Google Credentials -->
+  <article>
+    <header>Credentials for Appilcation</header>
+   <p id="credentials-present-status" style="color: green;" role="status" {% if not google_credentials_configured %}hidden{% endif %}>✓ Present Credentials.</p>
+    <form hx-post="api/credentials/configure" hx-target="#credentials-status" hx-encoding="multipart/form-data" enctype="multipart/form-data">
+      <label>
+        Google Credentials JSON
+        <input type="file" name="google_credentials" accept=".json" required>
+      </label>
+      <button type="submit">Configure credentials</button>
+    </form>
+    <span id="credentials-status" role="status" aria-live="polite"></span>
+  </article>
 
   <!-- Google Calendar -->
-  <article>
+  <article id="google-calendar-section" {% if not google_credentials_configured %}hidden{% endif %}>
     <header>Google Calendar checks</header>
+    <p id="google-authenticated-status" style="color: green;" role="status" {% if not google_authenticated %}hidden{% endif %}>✓ Already authenticated with Google.</p>
     {% if google_authenticated %}
-    <p role="status">✓ Already authenticated with Google.</p>
     <a href="api/calendar/auth" role="button">Reauthenticate with Google</a>
     {% else %}
     <p>Authenticate to allow scheduled checks to read your calendars.</p>
@@ -472,29 +485,83 @@
     renderTimes();
     renderRoutes();
 
+    const credentialsStatus = document.getElementById("credentials-status");
+    const credentialsPresentStatus = document.getElementById("credentials-present-status");
+    let credentialsMessageTimeout;
+    const googleAuthenticatedStatus = document.getElementById("google-authenticated-status");
     const calendarAuthStatus = document.getElementById("calendar-auth-status");
+    const calendarSettingsStatus = document.getElementById("calendar-settings-status");
+    let calendarSettingsMessageTimeout;
     const calendarAuthQuery = new URLSearchParams(window.location.search);
     const calendarAuthResult = calendarAuthQuery.get("calendar_auth");
     if (calendarAuthResult === "success") {
+      googleAuthenticatedStatus.hidden = false;
       calendarAuthStatus.textContent = "Google Calendar authentication successful.";
+      calendarAuthStatus.style.color = "green";
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (calendarAuthResult === "failed") {
       calendarAuthStatus.textContent = "Google Calendar authentication failed or expired. Please try again.";
+      calendarAuthStatus.style.color = "red";
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (calendarAuthResult === "exchange_failed") {
       const reason = calendarAuthQuery.get("calendar_auth_reason");
       calendarAuthStatus.textContent = `Google rejected the sign-in (${reason || "unknown OAuth error"}). Check the Web OAuth client and redirect URI, then try again.`;
+      calendarAuthStatus.style.color = "red";
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (calendarAuthResult === "google_unavailable") {
       calendarAuthStatus.textContent = "Could not contact Google to complete sign-in. Please try again.";
+      calendarAuthStatus.style.color = "red";
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (calendarAuthResult === "refresh_token_missing") {
       calendarAuthStatus.textContent = "Google did not provide ongoing calendar access. Please authenticate again and approve access.";
+      calendarAuthStatus.style.color = "red";
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (calendarAuthResult === "token_save_failed") {
       calendarAuthStatus.textContent = "Sign-in succeeded, but the app could not save the credentials. Check its file permissions.";
+      calendarAuthStatus.style.color = "red";
       window.history.replaceState({}, document.title, window.location.pathname);
     }
+    if (calendarAuthStatus.textContent) {
+      setTimeout(() => {
+        calendarAuthStatus.textContent = "";
+      }, 3000);
+    }
+
+    document.body.addEventListener("htmx:afterRequest", (event) => {
+      if (event.detail.target !== credentialsStatus) {
+        return;
+      }
+
+      clearTimeout(credentialsMessageTimeout);
+      if (event.detail.successful &&
+          event.detail.xhr.responseText.includes("Google credentials configured successfully!")) {
+        credentialsPresentStatus.hidden = false;
+        document.getElementById("google-calendar-section").hidden = false;
+      } else if (!event.detail.successful) {
+        credentialsStatus.textContent = "Failed to configure Google credentials. Please try again.";
+        credentialsStatus.style.color = "red";
+      }
+
+      credentialsMessageTimeout = setTimeout(() => {
+        credentialsStatus.textContent = "";
+      }, 3000);
+    });
+
+    document.body.addEventListener("htmx:afterRequest", (event) => {
+      if (!calendarSettingsStatus || event.detail.target !== calendarSettingsStatus) {
+        return;
+      }
+
+      clearTimeout(calendarSettingsMessageTimeout);
+      if (!event.detail.successful) {
+        calendarSettingsStatus.textContent = "Failed to save calendar settings. Please try again.";
+        calendarSettingsStatus.style.color = "red";
+      }
+
+      calendarSettingsMessageTimeout = setTimeout(() => {
+        calendarSettingsStatus.textContent = "";
+      }, 3000);
+    });
   </script>
 
 </body>

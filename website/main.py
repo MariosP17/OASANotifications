@@ -1,7 +1,6 @@
 from datetime import datetime
 import json
 import logging
-import os
 import threading
 import subprocess
 import time
@@ -9,7 +8,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Request, File, UploadFile
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
@@ -84,7 +83,8 @@ def index(request: Request):
             "settings": settings,
             "calendar_settings": calendar_settings,
             "google_authenticated": GOOGLE_TOKEN_FILE.is_file(),
-            "mute_topic": settings.get("mute_topic", ""),
+            "google_credentials_configured": GOOGLE_CREDENTIALS_FILE.is_file(),
+            "mute_topic": settings.get("mute_topic", "")
         },
     )
 
@@ -200,6 +200,21 @@ def google_calendar_oauth_callback(
 
     return calendar_auth_result_redirect(request, "success")
 
+@app.post("/api/credentials/configure", response_class=HTMLResponse)
+async def configure_credentials(google_credentials: UploadFile = File(...)):
+    try:
+        raw_text = (await google_credentials.read()).decode("utf-8")
+        parsed = json.loads(raw_text)
+        if not isinstance(parsed, dict) or "installed" not in parsed and "web" not in parsed:
+            return '<span style="color: red;">Invalid Google credentials JSON structure.</span>'
+        
+        GOOGLE_CREDENTIALS_FILE.write_text(json.dumps(parsed, indent=2), encoding="utf-8")
+        GOOGLE_CREDENTIALS_FILE.chmod(0o600)
+        return '<span style="color: green;">Google credentials configured successfully!</span>'
+    except json.JSONDecodeError as e:
+        return f'<span style="color: red;">Invalid JSON: {e}</span>'
+    except OSError as e:
+        return f'<span style="color: red;">Failed to save credentials: {e}</span>'
 
 @app.get("/api/service/status", response_class=HTMLResponse)
 def status():
